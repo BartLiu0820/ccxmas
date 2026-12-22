@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>锦官雪夜</title>
+<meta name="claude:search" content="锦官雪夜：可以转动的 3D 成都圣诞树，有两个版本，右上角一键切换。梦幻版是极光、现代天际线、彩虹泡泡和绕树的星河；古韵版是红灯笼、廊桥、辣椒和西岭雪山。两版都有熊猫、芙蓉花和太阳神鸟，可以点灯、下花瓣雨、听音乐。Interactive Chengdu Christmas tree in WebGL with two switchable styles.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#101c46;color:#fff;font:15px/1.5 "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow:hidden}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity .9s}
+iframe.on{opacity:1}
+#ver{position:fixed;z-index:2;top:max(clamp(16px,4.5vh,44px),calc(env(safe-area-inset-top,0px) + 6px));right:calc(env(safe-area-inset-right,0px) + clamp(16px,4vw,56px));display:flex;gap:2px;padding:4px;border-radius:28px;background:#1b2650b8;transition:opacity .5s}
+#safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#ver button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;height:44px;padding:0 17px;border:0;border-radius:24px;background:none;color:#fff;font:inherit;cursor:pointer;white-space:nowrap}
+@media(hover:hover){#ver button:hover{background:#ffffff1f}}
+#ver button[aria-pressed=true]{background:#fff;color:#24305c}
+#ver button[aria-busy=true]{animation:p 1s infinite alternate}
+#ver button:focus-visible{outline:2px solid #ffc4e2;outline-offset:2px}
+@keyframes p{to{opacity:.5}}
+.bare #ver:not(:hover):not(:focus-within){opacity:0}
+@media(hover:none){.bare #ver{opacity:0;pointer-events:none}}
+@media(max-height:480px) and (orientation:landscape){#ver{top:max(10px,env(safe-area-inset-top,0px));right:calc(env(safe-area-inset-right,0px) + 14px)}}
+@media(max-width:560px){#ver button{padding:0 13px}}
+@media(prefers-reduced-motion:reduce){iframe{transition:none}#ver button[aria-busy=true]{animation:none}}
+</style>
+</head>
+<body>
+<div id="ver" role="group" aria-label="切换版本">
+<button id="v-dream" data-v="dream" aria-pressed="false">梦幻</button>
+<button id="v-classic" data-v="classic" aria-pressed="false">古韵</button>
+</div>
+<div id="safe"></div>
+<!--PAGES-->
+<script>
+{
+  const NAMES={dream:'梦幻版',classic:'古韵版'},btns=[...document.querySelectorAll('#ver button')];
+  let now=null,next=null,cur=null,timer=0;                 // 当前画面 / 正在载入的画面 / 当前版本
+  const saved=()=>{try{return localStorage.getItem('jinguan-ver')}catch{return null}};
+  const known=v=>Object.hasOwn(NAMES,v||'')?v:null;
+  const hush=f=>f?.contentWindow?.postMessage({jinguan:'mute'},'*');   // 让旧画面停掉音乐，两首不会同时响
+  const box=getComputedStyle(document.getElementById('safe')),light=matchMedia('(pointer:coarse)').matches;
+  const safe=f=>f?.contentWindow?.postMessage({jinguan:'safe',v:{t:parseFloat(box.paddingTop),r:parseFloat(box.paddingRight),b:parseFloat(box.paddingBottom),l:parseFloat(box.paddingLeft)}},'*');   // 刘海和底部横条的留白
+  addEventListener('resize',()=>{safe(now);safe(next)});
+  function reveal(){
+    if(!next)return;clearTimeout(timer);const old=now;now=next;next=null;now.classList.add('on');
+    btns.forEach(b=>b.removeAttribute('aria-busy'));document.body.classList.remove('bare');
+    hush(old);if(old)setTimeout(()=>old.remove(),1000);               // 淡出后释放旧画面的显存和声音
+  }
+  function show(v){
+    if(v===cur)return;cur=v;next?.remove();clearTimeout(timer);hush(now);
+    btns.forEach(b=>{const on=b.dataset.v===v;b.setAttribute('aria-pressed',on);on?b.setAttribute('aria-busy',true):b.removeAttribute('aria-busy')});
+    const f=next=document.createElement('iframe');f.title='锦官雪夜 '+NAMES[v];f.allow='autoplay';
+    const inline=document.getElementById('p-'+v);           // 本地单文件版把两页都内嵌在这里
+    if(inline)f.srcdoc=inline.textContent.replaceAll('<%','<');else f.src=v+'.html';
+    document.body.append(f);
+    if(light&&now){now.remove();now=null;f.classList.add('on')}   // 手机显存小：先撤掉旧画面再载入新的
+    timer=setTimeout(reveal,12000);
+    try{localStorage.setItem('jinguan-ver',v)}catch{}
+    if(location.hash.slice(1)!==v)try{history.replaceState(null,'','#'+v)}catch{}
+  }
+  addEventListener('message',e=>{const d=e.data;if(!d||!d.jinguan)return;
+    if(d.jinguan==='hello')return[now,next].forEach(f=>{if(f&&e.source===f.contentWindow)safe(f)});
+    if(d.jinguan==='ready'&&next&&e.source===next.contentWindow)reveal();
+    if(d.jinguan==='bare'&&now&&e.source===now.contentWindow)document.body.classList.toggle('bare',!!d.v)});
+  btns.forEach(b=>b.onclick=()=>show(b.dataset.v));
+  addEventListener('hashchange',()=>{const v=known(location.hash.slice(1));if(v)show(v)});
+  show(known(location.hash.slice(1))||known(saved())||'dream');
+}
+</script>
+</body>
+</html>
