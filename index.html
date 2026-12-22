@@ -4,14 +4,22 @@
 <meta charset="utf-8">
 <title>锦官雪夜</title>
 <meta name="claude:search" content="锦官雪夜：可以转动的 3D 成都圣诞树，有两个版本，右上角一键切换。梦幻版是极光、现代天际线、彩虹泡泡和绕树的星河；古韵版是红灯笼、廊桥、辣椒和西岭雪山。两版都有熊猫、芙蓉花和太阳神鸟，可以点灯、下花瓣雨、听音乐。Interactive Chengdu Christmas tree in WebGL with two switchable styles.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="可以转动的 3D 成都圣诞树：大熊猫、芙蓉花、太阳神鸟，点灯、下花瓣雨、听音乐。">
+<meta name="theme-color" content="#101c46">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="锦官雪夜">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none;touch-action:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:#101c46;color:#fff;font:15px/1.5 "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow:hidden}
-iframe{position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity .9s}
+iframe{touch-action:none;position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity .9s}
 iframe.on{opacity:1}
 #ver{position:fixed;z-index:2;top:max(clamp(16px,4.5vh,44px),calc(env(safe-area-inset-top,0px) + 6px));right:calc(env(safe-area-inset-right,0px) + clamp(16px,4vw,56px));display:flex;gap:2px;padding:4px;border-radius:28px;background:#1b2650b8;transition:opacity .5s}
 #safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
@@ -38,7 +46,8 @@ iframe.on{opacity:1}
 <script>
 {
   const NAMES={dream:'梦幻版',classic:'古韵版'},btns=[...document.querySelectorAll('#ver button')];
-  let now=null,next=null,cur=null,timer=0;                 // 当前画面 / 正在载入的画面 / 当前版本
+  const TINT={dream:'#101c46',classic:'#0b2029'},tint=document.querySelector('meta[name=theme-color]');
+  let now=null,next=null,cur=null,timer=0,tries=[];                 // 当前画面 / 正在载入的画面 / 当前版本
   const saved=()=>{try{return localStorage.getItem('jinguan-ver')}catch{return null}};
   const known=v=>Object.hasOwn(NAMES,v||'')?v:null;
   const hush=f=>f?.contentWindow?.postMessage({jinguan:'mute'},'*');   // 让旧画面停掉音乐，两首不会同时响
@@ -51,21 +60,27 @@ iframe.on{opacity:1}
     hush(old);if(old)setTimeout(()=>old.remove(),1000);               // 淡出后释放旧画面的显存和声音
   }
   function show(v){
-    if(v===cur)return;cur=v;next?.remove();clearTimeout(timer);hush(now);
+    if(v===cur)return;cur=v;document.body.style.background=tint.content=TINT[v];next?.remove();clearTimeout(timer);hush(now);
     btns.forEach(b=>{const on=b.dataset.v===v;b.setAttribute('aria-pressed',on);on?b.setAttribute('aria-busy',true):b.removeAttribute('aria-busy')});
     const f=next=document.createElement('iframe');f.title='锦官雪夜 '+NAMES[v];f.allow='autoplay';
     const inline=document.getElementById('p-'+v);           // 本地单文件版把两页都内嵌在这里
     if(inline)f.srcdoc=inline.textContent.replaceAll('<%','<');else f.src=v+'.html';
     document.body.append(f);
-    if(light&&now){now.remove();now=null;f.classList.add('on')}   // 手机显存小：先撤掉旧画面再载入新的
+    if(light&&now){now.remove();now=null}                    // 手机显存小：先撤掉旧画面再载入新的
+    if(!now)f.classList.add('on');                          // 没有旧画面可看时，直接露出“正在点亮”的提示
     timer=setTimeout(reveal,12000);
     try{localStorage.setItem('jinguan-ver',v)}catch{}
     if(location.hash.slice(1)!==v)try{history.replaceState(null,'','#'+v)}catch{}
   }
   addEventListener('message',e=>{const d=e.data;if(!d||!d.jinguan)return;
     if(d.jinguan==='hello')return[now,next].forEach(f=>{if(f&&e.source===f.contentWindow)safe(f)});
+    if(d.jinguan==='retry'&&[now,next].some(f=>f&&e.source===f.contentWindow)){       // 显存被收走或载入失败：重开当前版本
+      const t=Date.now();tries=tries.filter(x=>t-x<60000);if(d.auto&&tries.length>2)return;tries.push(t);
+      const v=cur;now?.remove();next?.remove();now=next=cur=null;return show(v)}
+    if(d.jinguan==='fail'&&next&&e.source===next.contentWindow)return reveal();
     if(d.jinguan==='ready'&&next&&e.source===next.contentWindow)reveal();
     if(d.jinguan==='bare'&&now&&e.source===now.contentWindow)document.body.classList.toggle('bare',!!d.v)});
+  addEventListener('gesturestart',e=>e.preventDefault());          // iOS：双指只缩放树，不放大网页
   btns.forEach(b=>b.onclick=()=>show(b.dataset.v));
   addEventListener('hashchange',()=>{const v=known(location.hash.slice(1));if(v)show(v)});
   show(known(location.hash.slice(1))||known(saved())||'dream');
