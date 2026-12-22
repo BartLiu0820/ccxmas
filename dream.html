@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <title>锦官雪夜</title>
 <meta name="claude:search" content="锦官雪夜：极光下的 3D 松针圣诞树，挂着玻璃灯笼、彩虹泡泡和发光的芙蓉花，树顶是太阳神鸟光环，树下有熊猫，锦江化作星河绕树流动，远处是现代成都天际线与雪山。可以拖动旋转、点灯、下芙蓉雨、切换极光与破晓、听音乐。Dreamy interactive Chengdu Christmas tree in WebGL.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400&display=swap" media="print" onload="this.media='all'">
+<link rel="modulepreload" href="vendor/three.js">
 <style>
 :root{color-scheme:dark;--ink:#fdf7ff;--rose:#ffc4e2;--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none;touch-action:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:#101c46;color:var(--ink);font:400 15px/1.5 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
 canvas:active{cursor:grabbing}
@@ -25,14 +26,20 @@ button:focus-visible{outline:2px solid var(--rose);outline-offset:-2px}
 button.on,button[aria-pressed=true]{background:#fdf3ff;color:#3a2a72}
 svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #msg{position:fixed;inset:auto 0 calc(max(18px,var(--sb) + 6px) + 70px);margin:0;text-align:center;font-weight:300;transition:opacity .8s;pointer-events:none;text-shadow:0 1px 10px #101c46}
-.bare header,.bare nav:not(:hover):not(:focus-within){opacity:0}
+.bare header{opacity:0}
 @media(max-width:560px){button{flex-direction:column;gap:1px;height:52px;padding:4px 11px;font-size:13px;justify-content:center}}
+nav{opacity:0;pointer-events:none}.go nav{opacity:1;pointer-events:auto}
+body:not(.go) #msg{animation:wait 1.3s infinite alternate ease-in-out}
+body.err #msg{animation:none;opacity:1!important;pointer-events:auto;cursor:pointer;padding:12px 20px}
+@keyframes wait{to{opacity:.45}}
+@media(prefers-reduced-motion:reduce){body:not(.go) #msg{animation:none}}
 /* 手机：安全区由外壳传进来；触屏没有悬停，赏景时整条收起，点一下画面返回 */
 button,#msg,header{-webkit-user-select:none;user-select:none}
 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 canvas{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
-@media(hover:none){.bare header,.bare nav:not(:hover):not(:focus-within),.bare nav{opacity:0;pointer-events:none}}
-@media(max-width:350px){button{padding:4px 8px}}
+.bare nav:not(:hover):not(:focus-within){opacity:0}
+@media(hover:none){.bare header,.bare.go nav{opacity:0;pointer-events:none}}
+@media(max-width:350px){button{padding:4px 8px;min-width:44px}}
 @media(max-height:480px) and (orientation:landscape){
   nav{flex-direction:column;left:auto;right:calc(var(--sr) + 14px);bottom:max(10px,var(--sb));transform:none}
   button{flex-direction:row;height:44px;padding:0 13px;font-size:14px;gap:6px;justify-content:flex-start}
@@ -51,19 +58,22 @@ canvas{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 <button id="bare" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>赏景</button>
 </nav>
 <audio id="bgm" src="极光落雪.mp3" preload="metadata" loop></audio>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module">
-import * as T from 'three';
-import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
-import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
-import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+<script>
+/* 画面没起来（脚本没载到、WebGL 不可用、显存被系统收走）时给个说法，点一下重来 */
+{const $=i=>document.getElementById(i);let gone=0;
+ const again=()=>parent!==self?parent.postMessage({jinguan:'retry'},'*'):location.reload();
+ globalThis.lost=()=>{if(parent!==self)parent.postMessage({jinguan:'retry',auto:true},'*');else location.reload();setTimeout(()=>{document.body.classList.remove('go');fail()},1500)};   // 一分钟内反复丢失就不再自动重来，改成点一下
+ globalThis.fail=()=>{if(gone||document.body.classList.contains('go'))return;gone=1;let gl;try{gl=document.createElement('canvas').getContext('webgl2')}catch{}
+  document.body.classList.add('err');$('msg').textContent=gl?'画面没能打开，点这里重试':'这个浏览器放不了 3D 画面，换系统浏览器试试';$('msg').onclick=again;if(parent!==self)parent.postMessage({jinguan:'fail'},'*')};
+ addEventListener('error',e=>{if(!e.message)return;fail()});addEventListener('unhandledrejection',()=>fail())}
+</script>
+<script type="module" onerror="fail()">
+import * as T from './vendor/three.js';
+import {EffectComposer,RenderPass,UnrealBloomPass,OutputPass,ShaderPass,mergeGeometries} from './vendor/three.js';
 
 const $=id=>document.getElementById(id), msg=$('msg'), canvas=$('c');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const phone=Math.min(innerWidth,innerHeight)<560;
+const phone=Math.min(innerWidth,innerHeight)<560, coarse=matchMedia('(pointer:coarse)').matches;
 addEventListener('message',e=>{const s=e.data?.jinguan==='safe'&&e.source===parent&&e.data.v;if(s)for(const k of['t','r','b','l'])document.documentElement.style.setProperty('--s'+k,(+s[k]||0)+'px')});
 if(parent!==self)parent.postMessage({jinguan:'hello'},'*');
 await new Promise(r=>setTimeout(r,30));           // 先让标题显示出来
@@ -644,13 +654,19 @@ let yaw=0,vel=0,pitch=.075,pitchT=.075,zoom=1,zoomT=1,touched=calm,dpr=Math.min(
 function size(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);composer.setPixelRatio(dpr);composer.setSize(w,h);
   const W=Math.round(w*dpr),H=Math.round(h*dpr);bloom.setSize(W/3,H/3);refl.setSize(W*.4|0,H*.4|0);water.material.uniforms.uRes.value.set(W,H);
   camera.aspect=w/h;camera.updateProjectionMatrix();U.uPx.value=2*Math.tan(camera.fov*Math.PI/360)/H}
-size();addEventListener('resize',size);
-const ptr=new Map();let moved=0,pinch=0;
+size();
+let sized=innerWidth+'x'+innerHeight,sizing=0;            // 转屏、收放地址栏会连发多次，合成一帧处理；尺寸没变就不重建
+const resized=()=>{cancelAnimationFrame(sizing);sizing=requestAnimationFrame(()=>{const k=innerWidth+'x'+innerHeight;if(k!==sized&&innerWidth&&innerHeight){sized=k;size();odd=0;draw()}})};
+addEventListener('resize',resized);addEventListener('orientationchange',()=>setTimeout(resized,350));
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();dead=true;    // 手机切到后台久了，系统会收走显存：回到前台就重新载入
+  const go=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',go);lost()}};document.addEventListener('visibilitychange',go);go()});
+const ptr=new Map();let moved=0,pinch=0,movedAt=0;
 canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;pinch=0;touched=true});
 canvas.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];p[0]=e.clientX;p[1]=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
   if(ptr.size>1){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoomT=clamp(zoomT*pinch/d,.42,1.25);pinch=d}
-  else{vel=dx*.0052;yaw+=vel;pitchT=clamp(pitchT+dy*.0016,.02,.42)}});
-const up=e=>{if(!ptr.delete(e.pointerId))return;if(moved<(e.pointerType==='touch'?12:6)&&e.type==='pointerup'){if(e.pointerType==='touch'&&document.body.classList.contains('bare'))return setBare(false);burst();rainT=Math.max(rainT,2.5)}};
+  else{movedAt=performance.now();vel=dx*.0052;yaw+=vel;pitchT=clamp(pitchT+dy*.0016,.02,.42)}});
+const up=e=>{if(!ptr.delete(e.pointerId))return;if(performance.now()-movedAt>90)vel=0;if(moved<(e.pointerType==='touch'?12:6)&&e.type==='pointerup'){if(e.pointerType==='touch'&&document.body.classList.contains('bare'))return setBare(false);burst();rainT=Math.max(rainT,2.5)}};
+addEventListener('gesturestart',e=>e.preventDefault());                // iOS：双指只缩放树，不放大网页
 canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoomT=clamp(zoomT*Math.exp(e.deltaY*.0011),.42,1.25)},{passive:false});
 canvas.addEventListener('keydown',e=>{const k={ArrowLeft:-.05,ArrowRight:.05}[e.key];if(k){vel=k;touched=true;e.preventDefault()}
@@ -704,7 +720,7 @@ addEventListener('message',e=>{if(parent!==self&&e.source===parent&&e.data?.jing
 
 /* ───────── 主循环 ───────── */
 const tmp=new T.Color(),look=V(),_=0;
-let last=performance.now(),slow=0,frames=0,level=1,acc=0,good=0,ups=0;
+let last=performance.now(),slow=0,frames=0,level=1,acc=0,good=0,ups=0,dead=false,odd=0;
 function step(dt){
   const t=U.uTime.value+=dt;
   const lt0=litT;litT+=dt;const lit=U.uLit.value=litT<.5?litFrom*(1-ss(0,.45,litT)):clamp((litT-1.1)/3.3);
@@ -735,19 +751,23 @@ function step(dt){
 }
 function draw(){
   const g=needles.geometry,n=needles.userData.n;
+  if(!phone||(odd^=1)){                                   // 手机上倒影隔帧更新
   root.scale.y=-1;root.position.y=2*WATER;water.visible=snow.visible=false;for(const p of front)p.visible=false;g.instanceCount=n*level*.22|0;needles.material.uniforms.uWide.value=2.3;
   renderer.setRenderTarget(refl);renderer.clear();renderer.render(scene,camera);renderer.setRenderTarget(null);
+  }
   root.scale.y=1;root.position.y=0;water.visible=snow.visible=true;for(const p of front)p.visible=true;g.instanceCount=n*level|0;needles.material.uniforms.uWide.value=1+(1-level)*.7;
   composer.render();
 }
 function loop(now){
+  if(dead)return;
+  if(coarse&&now-last<10.5)return requestAnimationFrame(loop);     // 高刷手机按 60 帧左右跑，省电少发热
   const ms=now-last;last=now;step(Math.min(ms/1000,.05));draw();
   if(ms<200&&++frames>30){acc+=ms;if(++slow===45){const m=acc/45;slow=acc=0;       // 跑不动就自动降档
     if(m>27){good=0;if(dpr>1.1){dpr=Math.max(1,dpr*.8);size()}else if(level>.5)level-=.17}
     else if(m<18.5&&level<1&&ups<6&&++good>=5){good=0;ups++;level=Math.min(1,level+.17)}}}   // 空闲下来再把松针补回去
   requestAnimationFrame(loop);
 }
-step(0);draw();if(parent!==self)parent.postMessage({jinguan:'ready'},'*');msg.textContent='拖动转一转，点一下抖落花瓣';setTimeout(()=>msg.style.opacity=0,6500);
+step(0);draw();document.body.classList.add('go');if(parent!==self)parent.postMessage({jinguan:'ready'},'*');msg.textContent=coarse?'拖动转一转，双指缩放，点一下抖落花瓣':'拖动转一转，点一下抖落花瓣';setTimeout(()=>msg.style.opacity=0,6500);
 requestAnimationFrame(t=>{last=t;loop(t)});
 globalThis.jinguan={step,draw,U,info:()=>({needles:needles.userData.n,dpr,level,lanterns:lanterns.length,flowers:flowers.length,bubbles:bubbles.length}),view:(y,p,z)=>{touched=true;vel=0;yaw=y;pitch=pitchT=p;zoom=zoomT=z},lit:()=>{litT=9},yaw:()=>[stage.rotation.y,bird.rotation.y]};
 </script>
